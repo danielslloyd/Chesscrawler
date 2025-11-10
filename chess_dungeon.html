@@ -1454,6 +1454,9 @@
                 const { x, y } = this.getTileCoords(e, this.canvas);
                 if (x < 0 || x >= BOARD_WIDTH || y < 0 || y >= BOARD_HEIGHT) return;
 
+                // Block boundary tiles for all abilities
+                if (this.isBoundaryTile(x, y)) return;
+
                 // Check if there's an ally at the clicked position - swap abilities
                 const ally = this.getCharacterAt(x, y);
                 if (ally && ally !== this.selectedChar && ally.isAlive) {
@@ -1556,36 +1559,33 @@
 
                 // Handle different piece types with portal traversal
                 if (pieceType === 'knight') {
-                    // Knight: atomic jumps, if landing on portal, continue from other side
+                    // Knight: atomic jumps
+                    // Portal only helps if knight is STANDING on one end
                     const offsets = [
                         [2, 1], [2, -1], [-2, 1], [-2, -1],
                         [1, 2], [1, -2], [-1, 2], [-1, -2]
                     ];
 
-                    const processKnightMoves = (fromX, fromY, depth = 0) => {
-                        if (depth > 2) return; // Limit recursion
+                    // Check if knight is standing on a portal
+                    const portalLink = findPortalLink(baseX, baseY);
+                    const startPositions = [{ x: baseX, y: baseY }];
 
+                    // If standing on portal, can also move from the other end
+                    if (portalLink) {
+                        startPositions.push({ x: portalLink.x, y: portalLink.y });
+                    }
+
+                    // Generate moves from all start positions (current position, and portal end if standing on one)
+                    for (const start of startPositions) {
                         for (const [dx, dy] of offsets) {
-                            const nx = fromX + dx;
-                            const ny = fromY + dy;
+                            const nx = start.x + dx;
+                            const ny = start.y + dy;
 
                             if (nx >= 0 && nx < BOARD_WIDTH && ny >= 0 && ny < BOARD_HEIGHT) {
-                                const key = `${nx},${ny}`;
-                                if (!visited.has(key)) {
-                                    addMove(nx, ny);
-
-                                    // Check if landed on a portal
-                                    const portalLink = findPortalLink(nx, ny);
-                                    if (portalLink && depth < 2) {
-                                        // Continue knight moves from the other portal
-                                        processKnightMoves(portalLink.x, portalLink.y, depth + 1);
-                                    }
-                                }
+                                addMove(nx, ny);
                             }
                         }
-                    };
-
-                    processKnightMoves(baseX, baseY);
+                    }
 
                 } else if (pieceType === 'rook' || pieceType === 'bishop' || pieceType === 'queen') {
                     // Sliding pieces: trace paths, if hit portal, continue from other side
@@ -1887,6 +1887,8 @@
                 // Show valid movement tiles (including tiles with friendly characters for swapping)
                 const moves = this.getMovesWithPortal(char.x, char.y, obstacles);
                 this.validMoves = moves.filter(([x, y]) => {
+                    // Block boundary tiles
+                    if (this.isBoundaryTile(x, y)) return false;
                     // Allow empty tiles or friendly characters
                     const ally = this.getCharacterAt(x, y);
                     const enemy = this.getEnemyAt(x, y);
@@ -1898,12 +1900,14 @@
                 if (char.attackType === 'melee') {
                     const attackRange = this.getMovesWithPortal(char.x, char.y, obstacles);
                     this.validAttacks = attackRange.filter(([x, y]) => {
+                        if (this.isBoundaryTile(x, y)) return false;
                         const enemy = this.getEnemyAt(x, y);
                         return enemy !== null;
                     });
                 } else {
                     const attackRange = this.getAttackRangeWithPortal(char);
                     this.validAttacks = attackRange.filter(([x, y]) => {
+                        if (this.isBoundaryTile(x, y)) return false;
                         const enemy = this.getEnemyAt(x, y);
                         return enemy !== null;
                     });
@@ -2064,6 +2068,12 @@
                 // Add walls (but not for knights)
                 for (let y = 0; y < BOARD_HEIGHT; y++) {
                     for (let x = 0; x < BOARD_WIDTH; x++) {
+                        // Always block boundary tiles (even for knights)
+                        if (this.isBoundaryTile(x, y)) {
+                            obstacles.add(`${x},${y}`);
+                            continue;
+                        }
+
                         const tile = this.board[y][x];
                         if (tile.type === TILE_TYPES.WALL ||
                             tile.type === TILE_TYPES.LOCKED_DOOR) {
@@ -2111,6 +2121,10 @@
 
             getEnemyAt(x, y) {
                 return this.enemies.find(e => e.x === x && e.y === y && e.isAlive);
+            }
+
+            isBoundaryTile(x, y) {
+                return x === 0 || x === BOARD_WIDTH - 1 || y === 0 || y === BOARD_HEIGHT - 1;
             }
 
             updateFogOfWar() {
