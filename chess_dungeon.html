@@ -1436,7 +1436,7 @@
             isTargetInRange(char, targetX, targetY, attackType) {
                 if (attackType === 'melee') {
                     // Melee: must be within movement range
-                    const obstacles = this.getObstaclesForMovement(char);
+                    const obstacles = this.getObstacles();
                     const moves = this.getMovesWithPortal(char.x, char.y, obstacles);
                     return moves.some(([mx, my]) => mx === targetX && my === targetY);
                 } else {
@@ -1878,7 +1878,7 @@
             updateValidActionsForMode() {
                 if (!this.selectedChar) return;
 
-                const obstacles = this.getObstaclesForMovement(this.selectedChar);
+                const obstacles = this.getObstacles();
                 const char = this.selectedChar;
 
                 this.validMoves = [];
